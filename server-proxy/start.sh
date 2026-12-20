@@ -3,9 +3,10 @@ set -eu
 
 cd /opt/traccar
 
-# Altare supplies the primary allocation as SERVER_PORT.
-# The second allocation shown in the MyGPSBD server is 26307 and is used by GT06.
-WEB_PORT="${SERVER_PORT:-8082}"
+# Altare forwards the primary public allocation to the container's web port.
+# Keep the web listener on 8082 (the working internal port) and bind GT06
+# directly to the secondary allocated port.
+WEB_PORT="${WEB_PORT:-8082}"
 GT06_PORT="${GT06_PORT:-26307}"
 
 case "$WEB_PORT:$GT06_PORT" in
@@ -16,5 +17,8 @@ sed \
   -e "s/@WEB_PORT@/$WEB_PORT/g" \
   -e "s/@GT06_PORT@/$GT06_PORT/g" \
   /opt/traccar/conf/traccar.xml.template > /opt/traccar/conf/traccar.xml
+
+echo "MyGPSBD port configuration: Web/API=$WEB_PORT, GT06=$GT06_PORT"
+echo "Starting Traccar 6.18.1..."
 
 exec /opt/traccar/jre/bin/java -XX:+ExitOnOutOfMemoryError -jar tracker-server.jar conf/traccar.xml
