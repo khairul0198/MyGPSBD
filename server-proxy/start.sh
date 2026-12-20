@@ -3,22 +3,24 @@ set -eu
 
 cd /opt/traccar
 
-# Traccar runs on private container ports; HAProxy owns the public port 8082.
-java -jar tracker-server.jar conf/traccar.xml &
+# The official Debian image bundles its own Java runtime.
+/opt/traccar/jre/bin/java -XX:+ExitOnOutOfMemoryError -jar tracker-server.jar conf/traccar.xml &
 TRACCAR_PID=$!
+HAPROXY_PID=""
 
 cleanup() {
+    [ -z "$HAPROXY_PID" ] || kill "$HAPROXY_PID" 2>/dev/null || true
     kill "$TRACCAR_PID" 2>/dev/null || true
     wait "$TRACCAR_PID" 2>/dev/null || true
 }
-trap cleanup INT TERM
+trap cleanup INT TERM EXIT
 
-# Fail fast if HAProxy configuration is invalid.
 haproxy -c -f /etc/haproxy/haproxy.cfg
 haproxy -W -db -f /etc/haproxy/haproxy.cfg &
 HAPROXY_PID=$!
 
+set +e
 wait "$TRACCAR_PID"
 STATUS=$?
-kill "$HAPROXY_PID" 2>/dev/null || true
+set -e
 exit "$STATUS"
