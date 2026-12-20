@@ -3,24 +3,18 @@ set -eu
 
 cd /opt/traccar
 
-# The official Debian image bundles its own Java runtime.
-/opt/traccar/jre/bin/java -XX:+ExitOnOutOfMemoryError -jar tracker-server.jar conf/traccar.xml &
-TRACCAR_PID=$!
-HAPROXY_PID=""
+# Altare supplies the primary allocation as SERVER_PORT.
+# The second allocation shown in the MyGPSBD server is 26307 and is used by GT06.
+WEB_PORT="${SERVER_PORT:-8082}"
+GT06_PORT="${GT06_PORT:-26307}"
 
-cleanup() {
-    [ -z "$HAPROXY_PID" ] || kill "$HAPROXY_PID" 2>/dev/null || true
-    kill "$TRACCAR_PID" 2>/dev/null || true
-    wait "$TRACCAR_PID" 2>/dev/null || true
-}
-trap cleanup INT TERM EXIT
+case "$WEB_PORT:$GT06_PORT" in
+  *[!0-9:]* | :* | *:) echo "Invalid WEB_PORT or GT06_PORT" >&2; exit 1 ;;
+esac
 
-haproxy -c -f /etc/haproxy/haproxy.cfg
-haproxy -W -db -f /etc/haproxy/haproxy.cfg &
-HAPROXY_PID=$!
+sed \
+  -e "s/@WEB_PORT@/$WEB_PORT/g" \
+  -e "s/@GT06_PORT@/$GT06_PORT/g" \
+  /opt/traccar/conf/traccar.xml.template > /opt/traccar/conf/traccar.xml
 
-set +e
-wait "$TRACCAR_PID"
-STATUS=$?
-set -e
-exit "$STATUS"
+exec /opt/traccar/jre/bin/java -XX:+ExitOnOutOfMemoryError -jar tracker-server.jar conf/traccar.xml
